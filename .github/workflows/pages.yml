@@ -1,0 +1,93 @@
+# Test the app, export it with Shinylive and publish it to GitHub Pages at
+# https://last-week-in-denmark.github.io/denmark-permit-shiny-utility/
+# Pull requests only run the tests.
+
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - name: Cache R packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: r-libs-${{ runner.os }}-${{ hashFiles('scripts/install_deps.R') }}
+
+      - name: Install R packages
+        run: Rscript scripts/install_deps.R
+
+      - name: Run tests
+        run: Rscript -e 'testthat::test_dir("tests/testthat", stop_on_failure = TRUE)'
+
+      - name: Cache Shinylive assets
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/R/shinylive
+          key: shinylive-${{ runner.os }}-${{ hashFiles('scripts/install_deps.R') }}
+
+      - name: Build site
+        if: github.event_name != 'pull_request'
+        run: Rscript scripts/build_site.R _site
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  notify-showcase:
+    # Ask the showcase site to rebuild right away (otherwise it picks up
+    # changes on its daily schedule). Skipped if the org secret is missing.
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.SHOWCASE_DISPATCH_TOKEN }}
+    steps:
+      - name: Trigger showcase rebuild
+        if: env.TOKEN != ''
+        run: |
+          curl -fsS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            https://api.github.com/repos/Last-Week-in-Denmark/last-week-in-denmark.github.io/dispatches \
+            -d '{"event_type":"tool-updated","client_payload":{"repo":"${{ github.event.repository.name }}"}}'
+      - name: No dispatch token
+        if: env.TOKEN == ''
+        run: echo "SHOWCASE_DISPATCH_TOKEN not set; showcase will update on its daily schedule."
