@@ -1,0 +1,9 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+rsconnect/
+tests/testthat/_snaps/
+# Never commit real survey responses
+*.xlsx
+data/private/
