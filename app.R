@@ -42,9 +42,45 @@ ui <- function(req) {
       .bslib-value-box .value-box-value { font-size: 1.6rem; }
       .status-msg { font-size: .85rem; }
     "))),
-    uiOutput("page")
+    uiOutput("page"),
+    tags$script(HTML(LWID_NAV_JS))
   )
 }
+
+# Bridge to the shared Last Week in Denmark nav bar (/shared/v1/nav.js).
+# Under Shinylive the app runs in an iframe, so look at the parent page too.
+LWID_NAV_JS <- "
+(function () {
+  function pages() {
+    var w = [window];
+    try { if (window.parent && window.parent !== window && window.parent.location.href) w.push(window.parent); } catch (e) {}
+    return w;
+  }
+  $(document).on('shiny:connected', function () {
+    var ps = pages();
+    for (var i = ps.length - 1; i >= 0; i--) {
+      try {
+        var l = new URLSearchParams(ps[i].location.search).get('lang');
+        if (l) { Shiny.setInputValue('url_lang', l); break; }
+      } catch (e) {}
+    }
+  });
+  Shiny.addCustomMessageHandler('lwid-lang', function (lang) {
+    document.documentElement.lang = lang;
+    pages().forEach(function (w) {
+      try { if (w.LWID_NAV) w.LWID_NAV.setLang(lang); } catch (e) {}
+    });
+    try {
+      var top = pages().pop();
+      var u = new URL(top.location.href);
+      if (u.searchParams.get('lang') !== lang) {
+        u.searchParams.set('lang', lang);
+        top.history.replaceState(top.history.state, '', u.toString());
+      }
+    } catch (e) {}
+  });
+})();
+"
 
 server <- function(input, output, session) {
   # ---- Language --------------------------------------------------------------
@@ -53,9 +89,13 @@ server <- function(input, output, session) {
     q <- parseQueryString(session$clientData$url_search)
     if (!is.null(q$lang) && q$lang %in% LANGUAGES) lang(q$lang)
   }, once = TRUE)
+  observeEvent(input$url_lang, {
+    if (input$url_lang %in% LANGUAGES) lang(input$url_lang)
+  }, once = TRUE)
   observeEvent(input$lang, {
     if (!identical(input$lang, lang())) lang(input$lang)
   })
+  observe(session$sendCustomMessage("lwid-lang", lang()))
   tr <- reactive(make_translator(TRANSLATIONS, lang()))
 
   # ---- Data state -----------------------------------------------------------
