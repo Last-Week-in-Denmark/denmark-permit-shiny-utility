@@ -43,9 +43,43 @@ ui <- function(req) {
       .status-msg { font-size: .85rem; }
     "))),
     uiOutput("page"),
-    tags$script(HTML(LWID_NAV_JS))
+    tags$script(HTML(LWID_NAV_JS)),
+    tags$script(HTML(DOWNLOAD_JS))
   )
 }
+
+# Shiny download buttons open their URL in a new tab (target=_blank). Under
+# Shinylive the R session lives inside this page, so a new tab cannot reach it
+# and nothing is downloaded. Fetch the file from within the page instead and
+# save it via a temporary blob link. Works the same with a normal Shiny server.
+DOWNLOAD_JS <- "
+document.addEventListener('click', function (ev) {
+  var a = ev.target.closest ? ev.target.closest('a.shiny-download-link') : null;
+  if (!a || a.classList.contains('disabled') || !window.fetch) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  fetch(a.href, { credentials: 'same-origin' }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var cd = r.headers.get('content-disposition') || '';
+    var m = /filename\\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i.exec(cd);
+    var name = m ? decodeURIComponent(m[1] || m[2]) : (a.getAttribute('download') || 'download');
+    return r.blob().then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var tmp = document.createElement('a');
+      tmp.href = url;
+      tmp.download = name;
+      tmp.style.display = 'none';
+      document.body.appendChild(tmp);
+      tmp.click();
+      tmp.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+    });
+  }).catch(function (e) {
+    console.error('Download failed', e);
+    window.open(a.href, '_blank');
+  });
+}, true);
+"
 
 # Bridge to the shared Last Week in Denmark nav bar (/shared/v1/nav.js).
 # Under Shinylive the app runs in an iframe, so look at the parent page too.
