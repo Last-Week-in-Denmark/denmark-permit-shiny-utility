@@ -1,0 +1,21 @@
+{
+  "$schema": "https://last-week-in-denmark.github.io/shared/v1/showcase.schema.json",
+  "version": 1,
+  "title": {
+    "en": "Residence permit queue tracker",
+    "da": "Kø-tracker for opholdstilladelser",
+    "tr": "Oturum izni bekleme süresi takibi"
+  },
+  "description": {
+    "en": "How long are people waiting for Danish permanent residence? Upload community survey answers and see waiting times by permit type. Runs entirely in your browser.",
+    "da": "Hvor længe venter folk på permanent ophold i Danmark? Upload svar fra en spørgeskemaundersøgelse og se ventetider efter tilladelsestype. Kører helt i din browser.",
+    "tr": "Danimarka'da kalıcı oturum için insanlar ne kadar bekliyor? Topluluk anketi yanıtlarını yükleyin, izin türüne göre bekleme sürelerini görün. Tamamen tarayıcınızda çalışır."
+  },
+  "url": "https://last-week-in-denmark.github.io/denmark-permit-shiny-utility/",
+  "lang_param": "lang",
+  "languages": ["en", "da", "tr"],
+  "image": "showcase.png",
+  "tags": ["residence-permits", "survey", "shiny"],
+  "status": "beta",
+  "order": 10
+}
