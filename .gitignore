@@ -3,6 +3,7 @@
 .RData
 .Ruserdata
 rsconnect/
+_site/
 tests/testthat/_snaps/
 # Never commit real survey responses
 *.xlsx
