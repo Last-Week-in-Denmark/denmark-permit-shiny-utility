@@ -8,3 +8,4 @@ tests/testthat/_snaps/
 # Never commit real survey responses
 *.xlsx
 data/private/
+.DS_Store
