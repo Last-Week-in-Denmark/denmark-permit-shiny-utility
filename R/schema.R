@@ -119,7 +119,7 @@ build_aliases <- function(translations) {
   )
 }
 
-lookup_code <- function(x, map) unname(map[normalize_key(x)])
+lookup_code <- function(x, map) unname(map[normalize_key(strip_integer_float(x))])
 
 # ---- Records: canonical character data frame ---------------------------------
 

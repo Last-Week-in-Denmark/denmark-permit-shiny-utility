@@ -4,7 +4,7 @@
 # (macOS: brew install libarchive; Ubuntu: apt install libarchive-dev).
 
 app_deps <- c("shiny", "bslib", "ggplot2", "DT", "survival", "readxl")
-dev_deps <- c("testthat", "shinylive")
+dev_deps <- c("testthat", "shinylive", "writexl")
 
 missing <- setdiff(c(app_deps, dev_deps), rownames(utils::installed.packages()))
 if (length(missing)) {

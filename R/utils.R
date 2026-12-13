@@ -59,8 +59,21 @@ parse_datetime_flexible <- function(x, day_first = TRUE) {
   ok <- !is.na(res)
   ok[ok] <- format(res[ok], "%Y-%m-%d %H:%M:%S", tz = "UTC") == out[ok]
   res[!ok] <- NA
+
+  # Excel / Google Sheets serial numbers (days since 1899-12-30, fraction =
+  # time of day), e.g. "45717" or "46341.62097722222". Only plausible dates
+  # (1927-2173) are accepted so that other numbers are still rejected.
+  serial <- !is.na(x) & grepl("^[0-9]+(\\.[0-9]+)?$", x)
+  if (any(serial)) {
+    v <- as.numeric(x[serial])
+    v[v < 10000 | v > 100000] <- NA
+    res[serial] <- as.POSIXct(round((v - 25569) * 86400), origin = "1970-01-01", tz = "UTC")
+  }
   res
 }
+
+# "9.0" -> "9" (numbers that went through a spreadsheet as floats).
+strip_integer_float <- function(x) sub("^([0-9]+)\\.0+$", "\\1", trimws(as.character(x)))
 
 parse_date_flexible <- function(x, day_first = TRUE) {
   as.Date(parse_datetime_flexible(x, day_first), tz = "UTC")
@@ -72,7 +85,21 @@ read_permit_file <- function(path, name = basename(path)) {
     if (!requireNamespace("readxl", quietly = TRUE)) {
       stop("Reading Excel files requires the 'readxl' package. Please save the sheet as CSV.")
     }
-    df <- readxl::read_excel(path, col_types = "text")
+    # Let readxl detect types so date cells arrive as dates (with
+    # col_types = "text" they become serial numbers like "45717"), then turn
+    # everything into text ourselves.
+    df <- readxl::read_excel(path, guess_max = 100000, .name_repair = "minimal")
+    df[] <- lapply(df, function(v) {
+      out <- if (inherits(v, c("POSIXt", "Date"))) {
+        format(as.POSIXct(v, tz = "UTC"), "%Y-%m-%d %H:%M:%S", tz = "UTC")
+      } else if (is.numeric(v)) {
+        vapply(v, function(n) as.character(n), "")
+      } else {
+        as.character(v)
+      }
+      out[is.na(v)] <- NA
+      out
+    })
     return(as.data.frame(df, stringsAsFactors = FALSE, check.names = FALSE))
   }
   first <- readLines(path, n = 1, warn = FALSE, encoding = "UTF-8")
