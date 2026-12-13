@@ -4,17 +4,20 @@
 
 # ---- Canonical schema -------------------------------------------------------
 #
-# answer_timestamp  Date (and optional time) the decision was received.
-#                   Required when decision is yes/no; blank while waiting.
-# user_id           Pseudonymous respondent id (used to keep latest answer).
-# permit_type       Currently only "permanent".
-# permit_subtype    Statistics Denmark VAN66P "OPHOLD" code (or its label).
-# date_applied      Date the application was submitted.
-# decision          yes / no / waiting
+# responder_answer_date  When the respondent filled in the survey (e.g. the
+#                        Google Forms timestamp). Required. For people still
+#                        waiting it is the last day we know they were waiting.
+# authority_answer_date  When the Danish authorities' decision was received.
+#                        Required when decision is yes/no; blank while waiting.
+# user_id                Pseudonymous respondent id (used to keep latest answer).
+# permit_type            Currently only "permanent".
+# permit_subtype         Statistics Denmark VAN66P "OPHOLD" code (or its label).
+# date_applied           Date the application was submitted.
+# decision               yes / no / waiting
 
 SCHEMA_COLUMNS <- c(
-  "answer_timestamp", "user_id", "permit_type", "permit_subtype",
-  "date_applied", "decision"
+  "responder_answer_date", "authority_answer_date", "user_id", "permit_type",
+  "permit_subtype", "date_applied", "decision"
 )
 
 PERMIT_TYPES <- c("permanent")
@@ -35,10 +38,16 @@ DECIDED <- c("yes", "no")
 # ---- Aliases (matched after normalize_key, so accents/case don't matter) ----
 
 BUILTIN_COLUMN_ALIASES <- list(
-  answer_timestamp = c(
-    "answer timestamp", "answer date", "timestamp", "decision date",
-    "tidsstempel", "svardato", "afgorelsesdato",
-    "zaman damgasi", "yanit tarihi", "cevap tarihi", "karar tarihi"
+  responder_answer_date = c(
+    "responder answer date", "survey answer date", "survey date", "response date",
+    "answered at", "timestamp", "answer timestamp", "answer_timestamp",
+    "tidsstempel", "svartidspunkt", "besvarelsesdato", "besvaret",
+    "zaman damgasi", "yanit zamani", "anket tarihi", "anketi doldurma tarihi"
+  ),
+  authority_answer_date = c(
+    "authority answer date", "decision date", "date of decision", "decision received",
+    "afgorelsesdato", "dato for afgorelse", "afgorelse modtaget",
+    "karar tarihi", "kararin geldigi tarih", "kurum yanit tarihi", "resmi yanit tarihi"
   ),
   user_id = c(
     "userid", "user id", "user", "respondent id", "bruger id", "bruger",
@@ -153,12 +162,15 @@ map_columns <- function(raw, aliases) {
 #
 # Returns list(data, issues). `data` has one row per input row with parsed
 # values, `valid` (no blocking error) and waiting-time fields:
-#   end_date   decision date for decided rows; for waiting rows the answer
-#              timestamp if given, otherwise `as_of` (usually today)
+#   end_date   authority_answer_date for decided rows; for people still
+#              waiting, responder_answer_date (the last day we know they were
+#              still waiting; we do not assume they are still waiting today)
 #   wait_days  end_date - date_applied
 #   event      TRUE when decided (yes/no), FALSE when still waiting (censored)
-clean_records <- function(records, aliases, day_first = TRUE, as_of = Sys.Date()) {
+# `today` is only used to reject dates in the future.
+clean_records <- function(records, aliases, day_first = TRUE, today = Sys.Date()) {
   n <- nrow(records)
+  today <- as.Date(today)
   issues <- list()
   add_issue <- function(rows, column, problem, severity) {
     if (length(rows)) {
@@ -169,7 +181,8 @@ clean_records <- function(records, aliases, day_first = TRUE, as_of = Sys.Date()
     }
   }
 
-  ts <- parse_datetime_flexible(records$answer_timestamp, day_first)
+  responded <- parse_datetime_flexible(records$responder_answer_date, day_first)
+  decided_at <- parse_datetime_flexible(records$authority_answer_date, day_first)
   applied <- parse_date_flexible(records$date_applied, day_first)
   ptype <- lookup_code(records$permit_type, aliases$permit_type)
   subtype <- lookup_code(records$permit_subtype, aliases$permit_subtype)
@@ -191,19 +204,34 @@ clean_records <- function(records, aliases, day_first = TRUE, as_of = Sys.Date()
   user[missing_user] <- paste0("row-", missing_user)
 
   decided <- decision %in% DECIDED
-  answer_date <- as.Date(ts, tz = "UTC")
-  ts_blank <- is_blank(records$answer_timestamp)
-  add_issue(which(decided & ts_blank), "answer_timestamp", "issue_missing_decision_date", "error")
-  add_issue(which(!ts_blank & is.na(ts)), "answer_timestamp", "issue_bad_date",
-            "error")
-  add_issue(which(!is.na(applied) & applied > as_of), "date_applied", "issue_future_date", "error")
-  add_issue(which(!is.na(answer_date) & answer_date > as_of), "answer_timestamp", "issue_future_date", "error")
-  add_issue(which(!is.na(applied) & !is.na(answer_date) & answer_date < applied),
-            "answer_timestamp", "issue_decision_before_applied", "error")
+  waiting <- decision %in% "waiting"
+  resp_date <- as.Date(responded, tz = "UTC")
+  dec_date <- as.Date(decided_at, tz = "UTC")
+  resp_blank <- is_blank(records$responder_answer_date)
+  dec_blank <- is_blank(records$authority_answer_date)
 
-  end_date <- rep(as.Date(as_of), n)
-  has_ans <- !is.na(answer_date)
-  end_date[has_ans] <- answer_date[has_ans]
+  # Survey answer date: needed to know how long people have been waiting.
+  add_issue(which(!resp_blank & is.na(responded)), "responder_answer_date", "issue_bad_date", "error")
+  add_issue(which(resp_blank & waiting), "responder_answer_date", "issue_missing_responder_date", "error")
+  add_issue(which(resp_blank & !waiting), "responder_answer_date", "issue_missing", "warning")
+  add_issue(which(!is.na(resp_date) & resp_date > today), "responder_answer_date", "issue_future_date", "error")
+  add_issue(which(!is.na(applied) & !is.na(resp_date) & resp_date < applied),
+            "responder_answer_date", "issue_response_before_applied", "error")
+
+  # Authorities' decision date: needed for yes/no, meaningless while waiting.
+  add_issue(which(decided & dec_blank), "authority_answer_date", "issue_missing_decision_date", "error")
+  add_issue(which(decided & !dec_blank & is.na(decided_at)), "authority_answer_date", "issue_bad_date", "error")
+  add_issue(which(waiting & !dec_blank), "authority_answer_date", "issue_waiting_with_decision_date", "warning")
+  add_issue(which(decided & !is.na(dec_date) & dec_date > today), "authority_answer_date", "issue_future_date", "error")
+  add_issue(which(decided & !is.na(applied) & !is.na(dec_date) & dec_date < applied),
+            "authority_answer_date", "issue_decision_before_applied", "error")
+  add_issue(which(decided & !is.na(dec_date) & !is.na(resp_date) & dec_date > resp_date),
+            "authority_answer_date", "issue_decision_after_response", "warning")
+
+  add_issue(which(!is.na(applied) & applied > today), "date_applied", "issue_future_date", "error")
+
+  end_date <- as.Date(ifelse(decided, dec_date, resp_date), origin = "1970-01-01")
+  dec_date[!decided] <- NA
   wait <- as.numeric(end_date - applied)
 
   issues_df <- if (length(issues)) do.call(rbind, issues) else data.frame(
@@ -216,7 +244,8 @@ clean_records <- function(records, aliases, day_first = TRUE, as_of = Sys.Date()
 
   data <- data.frame(
     row = seq_len(n),
-    answer_timestamp = ts,
+    responder_answer_date = responded,
+    authority_answer_date = dec_date,
     user_id = user,
     permit_type = ptype,
     permit_subtype = ifelse(is.na(subtype), "unknown", subtype),
@@ -231,12 +260,20 @@ clean_records <- function(records, aliases, day_first = TRUE, as_of = Sys.Date()
   list(data = data, issues = issues_df)
 }
 
+# Count rows with errors / warnings, e.g. to tell the user after an upload.
+issue_counts <- function(issues) {
+  list(
+    error_rows = length(unique(issues$row[issues$severity == "error"])),
+    warnings = sum(issues$severity == "warning")
+  )
+}
+
 # A respondent may answer several times (e.g. "waiting", later "yes").
 # Keep one row per user and permit type: a decided answer beats a waiting one;
-# otherwise the most recent answer (timestamp, then position in file) wins.
+# otherwise the most recent survey answer (then position in file) wins.
 keep_latest_answer <- function(d) {
   if (!nrow(d)) return(d)
-  ts <- as.numeric(d$answer_timestamp)
+  ts <- as.numeric(d$responder_answer_date)
   ts[is.na(ts)] <- -Inf
   d <- d[order(d$event, ts, d$row, decreasing = TRUE), , drop = FALSE]
   d <- d[!duplicated(paste(d$user_id, d$permit_type, sep = "\r")), , drop = FALSE]
@@ -246,7 +283,8 @@ keep_latest_answer <- function(d) {
 # Example rows for the downloadable template.
 template_records <- function() {
   data.frame(
-    answer_timestamp = c("2026-10-28 09:15:00", "2026-11-03", ""),
+    responder_answer_date = c("2026-11-20 09:15:00", "2026-11-21 18:02:41", "2026-11-25 12:30:00"),
+    authority_answer_date = c("2026-10-28", "2026-11-03", ""),
     user_id = c("user-001", "user-002", "user-003"),
     permit_type = "permanent",
     permit_subtype = c("9", "57", "56"),

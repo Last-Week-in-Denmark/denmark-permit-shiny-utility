@@ -169,13 +169,10 @@ server <- function(input, output, session) {
     set_status(data_status, "secondary", msg("msg_cleared"))
   })
 
-  as_of <- reactive({
-    d <- input$as_of
-    if (length(d) == 1 && !is.na(d)) as.Date(d) else Sys.Date()
-  })
+  date_day_first <- reactive(!identical(input$date_order, "mdy"))
 
   cleaned <- reactive({
-    clean_records(records(), ALIASES, day_first = !identical(input$date_order, "mdy"), as_of = as_of())
+    clean_records(records(), ALIASES, day_first = date_day_first())
   })
 
   analysis_base <- reactive({
@@ -259,8 +256,6 @@ server <- function(input, output, session) {
                      end = if (is.na(applied_range[2])) NULL else applied_range[2],
                      language = lang_code, weekstart = 1, separator = t("to")),
       checkboxInput("dedupe", t("dedupe_label"), value = current("dedupe", TRUE)),
-      dateInput("as_of", t("as_of_label"), value = current("as_of", Sys.Date()),
-                language = lang_code, weekstart = 1),
       radioButtons("unit", t("unit_label"), choices = unit_choices,
                    selected = current("unit", "months"), inline = TRUE)
     )
@@ -336,7 +331,7 @@ server <- function(input, output, session) {
                              selected = current("new_decision", "waiting")),
                 conditionalPanel(
                   "input.new_decision != 'waiting'",
-                  dateInput("new_answer_date", t("col_answer_timestamp"),
+                  dateInput("new_answer_date", t("col_authority_answer_date"),
                             value = current("new_answer_date", Sys.Date()),
                             max = Sys.Date(), language = lang_code, weekstart = 1)
                 )
@@ -385,7 +380,8 @@ server <- function(input, output, session) {
     uid <- trimws(input$new_user_id %||% "")
     if (!nzchar(uid)) uid <- paste0("web-", format(Sys.time(), "%Y%m%d%H%M%S"))
     new <- data.frame(
-      answer_timestamp = if (decided) format(answer) else NA_character_,
+      responder_answer_date = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
+      authority_answer_date = if (decided) format(answer) else NA_character_,
       user_id = uid,
       permit_type = input$new_permit_type %||% "permanent",
       permit_subtype = input$new_subtype,
@@ -559,7 +555,8 @@ server <- function(input, output, session) {
     d <- filtered()
     show <- data.frame(
       d$row,
-      ifelse(is.na(d$answer_timestamp), "", format(d$answer_timestamp, "%Y-%m-%d %H:%M")),
+      ifelse(is.na(d$responder_answer_date), "", format(d$responder_answer_date, "%Y-%m-%d %H:%M")),
+      ifelse(is.na(d$authority_answer_date), "", format(d$authority_answer_date)),
       d$user_id,
       t(paste0("permit_type_", d$permit_type, recycle0 = TRUE)),
       subtype_label(d$permit_subtype, t),
@@ -568,7 +565,8 @@ server <- function(input, output, session) {
       fmt_num(d$wait_days / unit_div(), t),
       stringsAsFactors = FALSE
     )
-    names(show) <- c(t(c("col_row", "col_answer_timestamp", "col_user_id", "col_permit_type",
+    names(show) <- c(t(c("col_row", "col_responder_answer_date", "col_authority_answer_date",
+                         "col_user_id", "col_permit_type",
                          "col_permit_subtype", "col_date_applied", "col_decision")),
                      paste0(t("col_wait"), " (", unit_label(), ")"))
     datatable(show, rownames = FALSE, options = list(pageLength = 15, language = dt_language(t)))
