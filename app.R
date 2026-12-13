@@ -156,7 +156,42 @@ server <- function(input, output, session) {
     records(if (isTRUE(input$append)) rbind(records(), mapped$data) else mapped$data)
     msgs <- list(msg("msg_loaded", n = nrow(mapped$data), file = f$name))
     if (length(mapped$ignored)) msgs <- c(msgs, list(msg("msg_ignored_columns", columns = mapped$ignored)))
-    do.call(set_status, c(list(data_status, "success"), msgs))
+
+    # Tell the user how the upload went and point them to Data & issues:
+    # prominently (sticky pop-up) when rows were excluded, lightly otherwise.
+    cnt <- issue_counts(clean_records(records(), ALIASES, day_first = date_day_first())$issues)
+    t <- tr()
+    if (cnt$error_rows > 0) {
+      type <- "danger"
+      summary <- msg("msg_upload_errors", errors = cnt$error_rows, warnings = cnt$warnings)
+      notify <- "error"
+    } else if (cnt$warnings > 0) {
+      type <- "warning"
+      summary <- msg("msg_upload_warnings", warnings = cnt$warnings)
+      notify <- "warning"
+    } else {
+      type <- "success"
+      summary <- msg("msg_upload_ok")
+      notify <- "message"
+    }
+    msgs <- c(msgs, list(summary))
+    rv_status <- list(type = type, msgs = msgs, link = TRUE)
+    data_status(rv_status)
+    showNotification(
+      tagList(div(do.call(t, c(list(summary$key), summary$args, list(tab = t("tab_data"))))),
+              actionLink("go_issues_popup", t("go_to_issues"), icon = icon("table-list"))),
+      type = notify, id = "upload_result",
+      duration = if (notify == "error") NULL else 8
+    )
+  })
+
+  observeEvent(input$go_issues, {
+    nav_select("tab", "data")
+    removeNotification("upload_result")
+  })
+  observeEvent(input$go_issues_popup, {
+    nav_select("tab", "data")
+    removeNotification("upload_result")
   })
 
   observeEvent(input$load_demo, {
@@ -306,7 +341,7 @@ server <- function(input, output, session) {
                  card_footer(class = "small text-muted", t("km_explainer")))
           ),
           nav_panel(
-            t("tab_data"), value = "data",
+            tagList(t("tab_data"), uiOutput("issues_badge", inline = TRUE)), value = "data",
             card(fill = FALSE, card_header(t("issues_title")), uiOutput("issues_summary"),
                  DTOutput("issues_table", fill = FALSE)),
             card(fill = FALSE, card_header(t("data_title")), DTOutput("data_table", fill = FALSE))
@@ -352,11 +387,26 @@ server <- function(input, output, session) {
       if (is.null(s)) return(NULL)
       t <- tr()
       div(class = paste0("alert alert-", s$type, " py-2 px-3 status-msg"),
-          lapply(s$msgs, function(m) div(do.call(t, c(list(m$key), m$args)))))
+          lapply(s$msgs, function(m) div(do.call(t, c(list(m$key), m$args, list(tab = t("tab_data")))))),
+          if (isTRUE(s$link)) {
+            actionLink("go_issues", t("go_to_issues"), icon = icon("table-list"),
+                       class = "fw-semibold d-inline-block mt-1")
+          })
     })
   }
   output$data_status <- render_status(data_status)
   output$add_status <- render_status(add_status)
+
+  # Count shown on the "Data & issues" tab: red for rows excluded by errors,
+  # yellow when there are only warnings.
+  output$issues_badge <- renderUI({
+    cnt <- issue_counts(cleaned()$issues)
+    if (cnt$error_rows > 0) {
+      span(class = "badge rounded-pill text-bg-danger ms-1", cnt$error_rows)
+    } else if (cnt$warnings > 0) {
+      span(class = "badge rounded-pill text-bg-warning ms-1", cnt$warnings)
+    }
+  })
 
   output$empty_hint <- renderUI({
     if (nrow(records())) return(NULL)
