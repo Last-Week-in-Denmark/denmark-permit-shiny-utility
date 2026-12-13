@@ -255,7 +255,7 @@ server <- function(input, output, session) {
     subtype_choices <- c(PERMIT_SUBTYPES$code, "unknown")
     subtype_choices <- stats::setNames(subtype_choices, subtype_label(subtype_choices, t))
     decision_choices <- stats::setNames(DECISIONS, decision_labels(t))
-    unit_choices <- stats::setNames(names(WAIT_UNITS), t(paste0("unit_", names(WAIT_UNITS))))
+    unit_choices <- stats::setNames(names(WAIT_UNITS), t(paste0("unit_choice_", names(WAIT_UNITS))))
     b <- isolate({
       d <- analysis_base()
       if (nrow(d)) range(d$date_applied) else c(NA, NA)
