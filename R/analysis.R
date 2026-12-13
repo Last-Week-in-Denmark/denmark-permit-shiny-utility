@@ -91,15 +91,17 @@ applications_by_month <- function(d) {
   out
 }
 
-# For decisions received in each calendar month: how long did those people
-# wait? A rough indicator of the current processing time.
+# For decisions received in each calendar month (grouped by the event date,
+# authority_answer_date): how long had those people waited? NAIVE: only
+# decided cases are included, so months where long-waiting people are still
+# in the queue look faster than they are.
 decisions_by_month <- function(d) {
   dec <- d[d$event, , drop = FALSE]
   if (!nrow(dec)) {
     return(data.frame(month = as.Date(character()), n = integer(), median = numeric(),
                       p25 = numeric(), p75 = numeric()))
   }
-  groups <- split(dec$wait_days, format(month_start(dec$end_date)))
+  groups <- split(dec$wait_days, format(month_start(dec$authority_answer_date)))
   out <- data.frame(
     month = as.Date(names(groups)),
     n = vapply(groups, length, 0L),

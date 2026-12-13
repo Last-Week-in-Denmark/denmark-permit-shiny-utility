@@ -161,12 +161,14 @@ map_columns <- function(raw, aliases) {
 # ---- Validation & derived fields --------------------------------------------
 #
 # Returns list(data, issues). `data` has one row per input row with parsed
-# values, `valid` (no blocking error) and waiting-time fields:
-#   end_date   authority_answer_date for decided rows; for people still
-#              waiting, responder_answer_date (the last day we know they were
-#              still waiting; we do not assume they are still waiting today)
-#   wait_days  end_date - date_applied
-#   event      TRUE when decided (yes/no), FALSE when still waiting (censored)
+# values, `valid` (no blocking error) and survival-analysis fields:
+#   date_applied           start of observation (differs per person)
+#   authority_answer_date  event date; only set for decided rows (yes/no)
+#   censor_date            responder_answer_date for people still waiting:
+#                          the last day we know they had no decision
+#   exit_date              event date if decided, otherwise censor date
+#   wait_days              exit_date - date_applied
+#   event                  TRUE when decided, FALSE when censored
 # `today` is only used to reject dates in the future.
 clean_records <- function(records, aliases, day_first = TRUE, today = Sys.Date()) {
   n <- nrow(records)
@@ -230,9 +232,11 @@ clean_records <- function(records, aliases, day_first = TRUE, today = Sys.Date()
 
   add_issue(which(!is.na(applied) & applied > today), "date_applied", "issue_future_date", "error")
 
-  end_date <- as.Date(ifelse(decided, dec_date, resp_date), origin = "1970-01-01")
   dec_date[!decided] <- NA
-  wait <- as.numeric(end_date - applied)
+  censor_date <- resp_date
+  censor_date[decided] <- NA
+  exit_date <- as.Date(ifelse(decided, dec_date, censor_date), origin = "1970-01-01")
+  wait <- as.numeric(exit_date - applied)
 
   issues_df <- if (length(issues)) do.call(rbind, issues) else data.frame(
     row = integer(), column = character(), value = character(),
@@ -251,7 +255,8 @@ clean_records <- function(records, aliases, day_first = TRUE, today = Sys.Date()
     permit_subtype = ifelse(is.na(subtype), "unknown", subtype),
     date_applied = applied,
     decision = decision,
-    end_date = end_date,
+    censor_date = censor_date,
+    exit_date = exit_date,
     wait_days = wait,
     event = decided,
     valid = !(seq_len(n) %in% error_rows),

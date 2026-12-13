@@ -44,7 +44,10 @@ test_that("waiting time uses the authorities' date, or the survey date while wai
   expect_true(all(cl$data$valid))
   expect_equal(cl$data$wait_days, c(151, 304))
   expect_equal(cl$data$event, c(TRUE, FALSE))
-  expect_equal(cl$data$end_date, as.Date(c("2026-06-01", "2026-11-01")))
+  # start = date_applied, event = authority_answer_date, censor = responder_answer_date
+  expect_equal(cl$data$authority_answer_date, as.Date(c("2026-06-01", NA)))
+  expect_equal(cl$data$censor_date, as.Date(c(NA, "2026-11-01")))
+  expect_equal(cl$data$exit_date, as.Date(c("2026-06-01", "2026-11-01")))
 })
 
 test_that("headers and values are recognised in en/da/tr, incl. the legacy timestamp column", {

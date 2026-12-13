@@ -231,7 +231,6 @@ server <- function(input, output, session) {
   filtered <- reactive({
     d <- analysis_base()
     if (length(input$f_subtype)) d <- d[d$permit_subtype %in% input$f_subtype, , drop = FALSE]
-    if (length(input$f_decision)) d <- d[d$decision %in% input$f_decision, , drop = FALSE]
     r <- input$f_applied
     if (length(r) == 2 && !anyNA(r)) {
       d <- d[d$date_applied >= r[1] & d$date_applied <= r[2], , drop = FALSE]
@@ -284,9 +283,6 @@ server <- function(input, output, session) {
       h5(t("sidebar_filters")),
       selectizeInput("f_subtype", t("filter_subtype"), choices = subtype_choices,
                      selected = current("f_subtype"), multiple = TRUE,
-                     options = list(placeholder = t("all"), plugins = list("remove_button"))),
-      selectizeInput("f_decision", t("filter_decision"), choices = decision_choices,
-                     selected = current("f_decision"), multiple = TRUE,
                      options = list(placeholder = t("all"), plugins = list("remove_button"))),
       dateRangeInput("f_applied", t("filter_applied"),
                      start = if (is.na(applied_range[1])) NULL else applied_range[1],
