@@ -26,6 +26,9 @@ DECISION_COLORS <- c(yes = LWID$teal, no = LWID$red, waiting = LWID$amber)
 DECISION_SHAPES <- c(yes = 16, no = 4, waiting = 1)
 # Older application periods in light teal, recent ones in red.
 cohort_palette <- grDevices::colorRampPalette(c("#8cc3cf", LWID$teal, "#3a3a3a", LWID$red))
+# Keep in sync with CHANGELOG.md when releasing.
+APP_VERSION <- "0.2.0"
+CHANGELOG_URL <- "https://github.com/Last-Week-in-Denmark/denmark-permit-shiny-utility/blob/main/CHANGELOG.md"
 VAN66P_URL <- "https://www.statbank.dk/VAN66P"
 # Newsletter article (Turkish) explaining the permanent residence survey.
 SURVEY_ARTICLE_URL <- "https://trlastweekdk.substack.com/p/zor-bir-ksn-bas?open=false#%C2%A7ekipten"
@@ -744,6 +747,9 @@ server <- function(input, output, session) {
     })
     tagList(
       h4(t("about_title")),
+      p(class = "small text-muted", icon("code-branch"), " ",
+        t("about_version", version = APP_VERSION), " \u00b7 ",
+        tags$a(href = CHANGELOG_URL, target = "_blank", rel = "noopener", t("about_changelog"))),
       p(t("about_purpose")),
       p(icon("newspaper"), " ", t("about_survey"), " ",
         tags$a(href = SURVEY_ARTICLE_URL, target = "_blank", rel = "noopener", t("survey_article_link"))),
