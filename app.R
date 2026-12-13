@@ -19,6 +19,8 @@ DECISION_COLORS <- c(yes = "#2E7D32", no = "#C62828", waiting = "#F9A825")
 DECISION_SHAPES <- c(yes = 16, no = 4, waiting = 1)
 PRIMARY <- "#C8102E"
 VAN66P_URL <- "https://www.statbank.dk/VAN66P"
+# Newsletter article (Turkish) explaining the permanent residence survey.
+SURVEY_ARTICLE_URL <- "https://trlastweekdk.substack.com/p/zor-bir-ksn-bas?open=false#%C2%A7ekipten"
 
 theme_app <- function() {
   theme_minimal(base_size = 13) +
@@ -298,7 +300,10 @@ server <- function(input, output, session) {
     tagList(
       div(
         class = "d-flex flex-wrap align-items-end justify-content-between gap-3 py-3",
-        div(h2(class = "mb-1", t("app_title")), p(class = "text-muted mb-0", t("app_subtitle"))),
+        div(h2(class = "mb-1", t("app_title")),
+            p(class = "text-muted mb-0", t("app_subtitle"), " ",
+              tags$a(href = SURVEY_ARTICLE_URL, target = "_blank", rel = "noopener",
+                     icon("newspaper"), t("survey_article_link")))),
         div(style = "min-width: 11rem;",
             selectInput("lang", t("language"), choices = LANGUAGES, selected = lang_code, width = "100%"))
       ),
@@ -639,6 +644,8 @@ server <- function(input, output, session) {
     tagList(
       h4(t("about_title")),
       p(t("about_purpose")),
+      p(icon("newspaper"), " ", t("about_survey"), " ",
+        tags$a(href = SURVEY_ARTICLE_URL, target = "_blank", rel = "noopener", t("survey_article_link"))),
       div(class = "alert alert-secondary", icon("lock"), " ", t("about_privacy")),
       h5(class = "mt-4", t("about_schema_title")),
       p(t("about_schema_intro")),
