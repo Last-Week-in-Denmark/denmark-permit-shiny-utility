@@ -15,17 +15,76 @@ library(DT)
 TRANSLATIONS <- load_translations(file.path("i18n", "translations.csv"))
 ALIASES <- build_aliases(TRANSLATIONS)
 
-DECISION_COLORS <- c(yes = "#2E7D32", no = "#C62828", waiting = "#F9A825")
+# Last Week in Denmark brand (https://lwid.dk): red, teal, near-black text.
+# Fonts (Inter, Merriweather, Roboto Condensed) are self-hosted by the
+# showcase site in /shared/v1/brand.css; without it, system fonts are used.
+LWID <- list(red = "#c42130", red_dark = "#9f1a27", teal = "#00758b", ink = "#111111",
+             grey = "#595959", amber = "#e8a317")
+BRAND_CSS <- "/shared/v1/brand.css"
+PRIMARY <- LWID$red
+DECISION_COLORS <- c(yes = LWID$teal, no = LWID$red, waiting = LWID$amber)
 DECISION_SHAPES <- c(yes = 16, no = 4, waiting = 1)
-PRIMARY <- "#C8102E"
+# Older application periods in light teal, recent ones in red.
+cohort_palette <- grDevices::colorRampPalette(c("#8cc3cf", LWID$teal, "#3a3a3a", LWID$red))
 VAN66P_URL <- "https://www.statbank.dk/VAN66P"
 # Newsletter article (Turkish) explaining the permanent residence survey.
 SURVEY_ARTICLE_URL <- "https://trlastweekdk.substack.com/p/zor-bir-ksn-bas?open=false#%C2%A7ekipten"
 
 theme_app <- function() {
   theme_minimal(base_size = 13) +
-    theme(legend.position = "bottom", panel.grid.minor = element_blank())
+    theme(legend.position = "bottom", panel.grid.minor = element_blank(),
+          text = element_text(colour = LWID$ink), axis.text = element_text(colour = LWID$grey))
 }
+
+lwid_theme <- function() {
+  bs_theme(
+    version = 5,
+    primary = LWID$red, secondary = LWID$grey, info = LWID$teal, success = LWID$teal,
+    danger = LWID$red, warning = LWID$amber,
+    fg = LWID$ink, bg = "#ffffff",
+    base_font = font_collection("Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"),
+    heading_font = font_collection("Merriweather", "Georgia", "serif"),
+    "headings-font-weight" = 400,
+    "border-radius" = "6px",
+    "link-color" = LWID$red
+  ) |>
+    bs_add_variables("lwid-label-font" = "'Roboto Condensed', 'Arial Narrow', 'Inter', sans-serif") |>
+    bs_add_rules(LWID_SCSS)
+}
+
+# Elements styled like lwid.dk: uppercase condensed section labels with a
+# red rule, teal secondary buttons, dark rounded tags.
+LWID_SCSS <- "
+.card > .card-header {
+  font-family: $lwid-label-font; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .02em; font-size: .95rem; color: $primary;
+  background: #fff; border-bottom: 2px solid $primary;
+}
+.card > .card-header .form-select, .card > .card-header select, .card > .card-header .selectize-input, .card > .card-header .selectize-dropdown { text-transform: none; font-family: $font-family-base; font-weight: 400; }
+.bslib-value-box.default .value-box-showcase i, .bslib-value-box.default .value-box-showcase svg {
+  background-image: none !important; -webkit-text-fill-color: $info; color: $info; fill: $info;
+}
+.card > .card-header .badge { font-family: $font-family-base; text-transform: none; letter-spacing: 0; }
+.nav-underline .nav-link, .navset-card-underline .nav-link {
+  font-family: $lwid-label-font; font-weight: 700; text-transform: uppercase; font-size: .9rem;
+  color: #444;
+}
+.nav-underline .nav-link.active, .nav-underline .nav-link:hover { color: $primary; border-bottom-color: $primary; }
+.btn-default:not(.btn-outline-danger) { color: $info; border-color: $info; background: #fff; font-weight: 600; }
+.btn-default:not(.btn-outline-danger):hover, .btn-default:not(.btn-outline-danger):focus {
+  color: #fff; background: $info; border-color: $info;
+}
+.btn-outline-danger { color: $primary; border-color: $primary; background: #fff; font-weight: 600; }
+.btn-outline-danger:hover { color: #fff; background: $primary; }
+.bslib-sidebar-layout > .sidebar h5 {
+  font-family: $lwid-label-font; font-weight: 700; text-transform: uppercase; color: $primary;
+  border-bottom: 2px solid $primary; padding-bottom: .35rem;
+}
+.app-title { font-family: $headings-font-family; color: $body-color; }
+.text-bg-light.border { background: #3a3a3a !important; color: #fff !important; border-color: #3a3a3a !important; }
+.bslib-value-box .value-box-value { font-size: 1.6rem; }
+.status-msg { font-size: .85rem; }
+"
 
 dt_language <- function(t) {
   list(
@@ -38,12 +97,9 @@ dt_language <- function(t) {
 
 ui <- function(req) {
   page_fluid(
-    theme = bs_theme(version = 5, primary = PRIMARY),
+    theme = lwid_theme(),
     title = "Permit queue tracker",
-    tags$head(tags$style(HTML("
-      .bslib-value-box .value-box-value { font-size: 1.6rem; }
-      .status-msg { font-size: .85rem; }
-    "))),
+    tags$head(tags$link(rel = "stylesheet", href = BRAND_CSS)),
     uiOutput("page"),
     tags$script(HTML(LWID_NAV_JS)),
     tags$script(HTML(DOWNLOAD_JS))
@@ -299,7 +355,7 @@ server <- function(input, output, session) {
     tagList(
       div(
         class = "d-flex flex-wrap align-items-end justify-content-between gap-3 py-3",
-        div(h2(class = "mb-1", t("app_title")),
+        div(h2(class = "mb-1 app-title", t("app_title")),
             p(class = "text-muted mb-0", t("app_subtitle"), " ",
               tags$a(href = SURVEY_ARTICLE_URL, target = "_blank", rel = "noopener",
                      icon("newspaper"), t("survey_article_link")))),
@@ -593,7 +649,9 @@ server <- function(input, output, session) {
     curve <- km_curve(d, "cohort")
     n <- table(d$cohort)
     curve$group <- paste0(curve$group, " (n=", n[curve$group], ")")
-    km_plot(curve, TRUE) + scale_colour_viridis_d(end = .9, direction = -1) +
+    groups <- sort(unique(curve$group))
+    km_plot(curve, TRUE) +
+      scale_colour_manual(values = stats::setNames(cohort_palette(length(groups)), groups)) +
       guides(colour = guide_legend(ncol = 3))
   })
 
