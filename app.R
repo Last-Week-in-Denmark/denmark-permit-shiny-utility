@@ -254,6 +254,9 @@ server <- function(input, output, session) {
     subtype_choices <- c(PERMIT_SUBTYPES$code, "unknown")
     subtype_choices <- stats::setNames(subtype_choices, subtype_label(subtype_choices, t))
     decision_choices <- stats::setNames(DECISIONS, decision_labels(t))
+    naive <- span(class = "badge text-bg-light border ms-2 fw-normal", title = t("naive_tooltip"),
+                  t("naive_badge"))
+    cohort_choices <- stats::setNames(as.character(COHORT_MONTHS), t(paste0("cohort_", COHORT_MONTHS)))
     unit_choices <- stats::setNames(names(WAIT_UNITS), t(paste0("unit_choice_", names(WAIT_UNITS))))
     b <- isolate({
       d <- analysis_base()
@@ -316,17 +319,28 @@ server <- function(input, output, session) {
               col_widths = c(6, 6),
               card(card_header(t("plot_status_by_month")),
                    plotOutput("plot_status_month", height = 360)),
-              card(card_header(t("plot_km")),
+              card(card_header(t("plot_km"), naive),
                    plotOutput("plot_km", height = 360),
                    card_footer(class = "small text-muted", t("km_explainer")))
             )
           ),
           nav_panel(
             t("tab_trends"), value = "trends",
+            card(fill = FALSE,
+                 card_header(class = "d-flex flex-wrap justify-content-between align-items-center gap-2",
+                             t("cohort_title"),
+                             div(class = "d-flex align-items-center gap-2 small",
+                                 t("cohort_period_label"),
+                                 div(style = "width: 9rem; margin-bottom: -1rem;",
+                                     selectInput("cohort_months", NULL, choices = cohort_choices,
+                                                 selected = current("cohort_months", "6"))))),
+                 p(class = "small text-muted mb-0", t("cohort_explainer")),
+                 DTOutput("cohort_table", fill = FALSE),
+                 plotOutput("plot_km_cohort", height = 380)),
             card(card_header(t("plot_wait_vs_applied")),
                  plotOutput("plot_scatter", height = 420),
                  card_footer(class = "small text-muted", t("scatter_explainer"))),
-            card(card_header(t("plot_decisions_month")),
+            card(card_header(t("plot_decisions_month"), naive),
                  plotOutput("plot_decision_month", height = 360),
                  card_footer(class = "small text-muted", t("decisions_month_explainer")))
           ),
@@ -334,10 +348,11 @@ server <- function(input, output, session) {
             t("tab_subtypes"), value = "subtypes",
             card(fill = FALSE,
                  card_header(class = "d-flex justify-content-between align-items-center",
-                             t("subtype_table_title"),
+                             span(t("subtype_table_title"), naive),
                              downloadButton("download_summary", t("download_summary"), class = "btn-sm")),
-                 DTOutput("subtype_table", fill = FALSE)),
-            card(card_header(t("plot_km_subtype")),
+                 DTOutput("subtype_table", fill = FALSE),
+                 card_footer(class = "small text-muted", t("pooled_note"))),
+            card(card_header(t("plot_km_subtype"), naive),
                  plotOutput("plot_km_subtype", height = 420),
                  card_footer(class = "small text-muted", t("km_explainer")))
           ),
@@ -550,6 +565,38 @@ server <- function(input, output, session) {
       theme_app()
   })
 
+  # ---- Application cohorts ----------------------------------------------------
+  cohort_months <- reactive(as.integer(input$cohort_months %||% "6"))
+
+  output$cohort_table <- renderDT({
+    t <- tr()
+    s <- cohort_summary(filtered(), cohort_months())
+    k <- unit_div()
+    km <- ifelse(is.na(s$km_median), t("km_not_reached"), fmt_num(s$km_median / k, t))
+    show <- data.frame(
+      s$cohort, s$n, s$n_decided, s$n_waiting, km,
+      fmt_pct(s$decided_6m, t), fmt_pct(s$decided_12m, t), fmt_num(s$max_followup / k, t),
+      stringsAsFactors = FALSE
+    )
+    names(show) <- c(t("col_cohort"), t("col_n"), t("col_n_decided"), t("col_n_waiting"),
+                     paste0(t("col_km_median"), " (", unit_label(), ")"),
+                     t("col_decided_6m"), t("col_decided_12m"),
+                     paste0(t("col_max_followup"), " (", unit_label(), ")"))
+    datatable(show, rownames = FALSE, options = list(dom = "t", paging = FALSE, ordering = FALSE,
+                                                     language = dt_language(t)))
+  })
+
+  output$plot_km_cohort <- renderPlot({
+    d <- filtered()
+    need_data(d)
+    d$cohort <- application_cohort(d$date_applied, cohort_months())
+    curve <- km_curve(d, "cohort")
+    n <- table(d$cohort)
+    curve$group <- paste0(curve$group, " (n=", n[curve$group], ")")
+    km_plot(curve, TRUE) + scale_colour_viridis_d(end = .9, direction = -1) +
+      guides(colour = guide_legend(ncol = 3))
+  })
+
   # ---- Sub-types ---------------------------------------------------------------
   output$subtype_table <- renderDT({
     t <- tr()
@@ -659,6 +706,7 @@ server <- function(input, output, session) {
       tags$ul(
         tags$li(t("about_method_wait")),
         tags$li(t("about_method_km")),
+        tags$li(t("about_method_cohorts")),
         tags$li(t("about_method_dedupe")),
         tags$li(t("about_method_bias"))
       )

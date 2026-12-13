@@ -112,3 +112,59 @@ decisions_by_month <- function(d) {
   rownames(out) <- NULL
   out[order(out$month), , drop = FALSE]
 }
+
+# ---- Application cohorts ----------------------------------------------------
+#
+# Start dates differ and the queue may be overloaded or relaxed at different
+# times, so pooling everybody (as the overall Kaplan-Meier curve does) is
+# naive. Grouping by when people applied and estimating each group separately
+# shows whether waits changed. Recent cohorts have short follow-up: their
+# median may not be reached yet.
+
+COHORT_MONTHS <- c(3L, 6L, 12L)
+
+# Label like "2025-01 - 2025-06" for the period containing each date.
+application_cohort <- function(dates, months = 6L) {
+  y <- as.integer(format(dates, "%Y"))
+  m <- as.integer(format(dates, "%m"))
+  first <- ((m - 1L) %/% months) * months + 1L
+  last <- first + months - 1L
+  out <- sprintf("%04d-%02d \u2013 %04d-%02d", y, first, y, last)
+  out[is.na(dates)] <- NA_character_
+  out
+}
+
+# Share decided within t days (1 - KM survival). NA when the answer would be
+# an extrapolation: nobody was followed for t days and some were still
+# waiting at the end of their follow-up. (If everybody already has a
+# decision before t, the share is known to be 100%.)
+km_decided_by <- function(d, t) {
+  if (!nrow(d)) return(NA_real_)
+  fit <- km_fit(d)
+  if (t > max(d$wait_days) && utils::tail(fit$surv, 1) > 0) return(NA_real_)
+  1 - summary(fit, times = t, extend = TRUE)$surv
+}
+
+cohort_summary <- function(d, months = 6L) {
+  cols <- c("cohort", "n", "n_decided", "n_waiting", "km_median", "decided_6m", "decided_12m", "max_followup")
+  if (!nrow(d)) {
+    out <- as.data.frame(stats::setNames(replicate(length(cols), numeric(), simplify = FALSE), cols))
+    out$cohort <- character()
+    return(out)
+  }
+  d$cohort <- application_cohort(d$date_applied, months)
+  rows <- lapply(split(d, d$cohort), function(s) {
+    data.frame(
+      cohort = s$cohort[1], n = nrow(s), n_decided = sum(s$event), n_waiting = sum(!s$event),
+      km_median = km_median(s),
+      decided_6m = km_decided_by(s, 6 * WAIT_UNITS[["months"]]),
+      decided_12m = km_decided_by(s, 12 * WAIT_UNITS[["months"]]),
+      max_followup = max(s$wait_days),
+      stringsAsFactors = FALSE
+    )
+  })
+  out <- do.call(rbind, rows)
+  out <- out[order(out$cohort), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
